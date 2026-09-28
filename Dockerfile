@@ -67,6 +67,8 @@ COPY --chown=node:node \
      src \
      ./src
 
+# Application port
+EXPOSE 3000
 
 # ============================================================
 # PROCESS MANAGEMENT
