@@ -1,0 +1,130 @@
+name: DOCKER BUILD (BACKEND)
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+
+  # ============================================================
+  # BUILD AND PUSH DOCKER IMAGE
+  # ============================================================
+
+  build:
+    name: Build and Push Docker Image
+
+    environment:
+      name: production
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 20
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+
+      # ============================================================
+      # CHECKOUT CODE
+      # ============================================================
+
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+
+      # ============================================================
+      # SETUP DOCKER BUILDX
+      # ============================================================
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+
+      # ============================================================
+      # CONFIGURE AWS CREDENTIALS
+      # ============================================================
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::666729139368:role/github
+          role-session-name: github-actions-ecr-push
+
+
+      # ============================================================
+      # LOGIN TO AMAZON ECR
+      # ============================================================
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+
+      # ============================================================
+      # BUILD AND PUSH DOCKER IMAGE
+      # ============================================================
+
+      - name: Build and Push Docker Image
+        env:
+          ECR_REGISTRY: 666729139368.dkr.ecr.us-east-1.amazonaws.com
+          ECR_REPOSITORY: neon-lens-backend
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY"
+
+          echo "Building Docker image:"
+          echo "$IMAGE_URI:$IMAGE_TAG"
+
+          echo "Building and pushing image..."
+
+          docker buildx build \
+            --tag "$IMAGE_URI:$IMAGE_TAG" \
+            --tag "$IMAGE_URI:latest" \
+            --cache-from "type=registry,ref=$IMAGE_URI:buildcache" \
+            --cache-to "type=registry,ref=$IMAGE_URI:buildcache,mode=max" \
+            --push \
+            .
+
+          echo ""
+          echo "=============================================="
+          echo "Docker image pushed successfully"
+          echo "=============================================="
+          echo "SHA image:"
+          echo "$IMAGE_URI:$IMAGE_TAG"
+          echo ""
+          echo "Latest image:"
+          echo "$IMAGE_URI:latest"
+          echo ""
+          echo "Build cache:"
+          echo "$IMAGE_URI:buildcache"
+          echo "=============================================="
+
+
+  # ============================================================
+  # SLACK NOTIFICATION
+  # ============================================================
+
+  slack-notification:
+    name: Notify Slack
+
+    needs:
+      - build
+
+    if: needs.build.result == 'success'
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_COLOR: good
+          SLACK_MESSAGE: "Docker image build and push completed successfully for commit ${{ github.sha }}."
+          SLACK_FOOTER: "NeonLens Backend"
