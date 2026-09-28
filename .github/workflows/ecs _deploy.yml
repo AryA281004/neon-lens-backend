@@ -1,0 +1,232 @@
+name: ECS DEPLOYMENT (BACKEND)
+
+on:
+  workflow_run:
+    workflows:
+      - "DOCKER BUILD (BACKEND)"
+    types:
+      - completed
+
+jobs:
+
+  # ============================================================
+  # DEPLOY TO AMAZON ECS
+  # ============================================================
+
+  deploy:
+    name: Deploy to Amazon ECS
+
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+
+    environment:
+      name: production
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    permissions:
+      contents: read
+      id-token: write
+
+    env:
+      AWS_REGION: us-east-1
+      ECR_REGISTRY: 666729139368.dkr.ecr.us-east-1.amazonaws.com
+      ECR_REPOSITORY: neon-lens-backend
+      ECS_CLUSTER: ${{ secrets.ECS_CLUSTER }}
+      ECS_SERVICE: ${{ secrets.ECS_SERVICE }}
+
+    steps:
+
+      # ============================================================
+      # GET SOURCE COMMIT
+      # ============================================================
+
+      - name: Set deployment variables
+        run: |
+          IMAGE_TAG="${{ github.event.workflow_run.head_sha }}"
+
+          echo "IMAGE_TAG=$IMAGE_TAG" >> "$GITHUB_ENV"
+
+          echo "=============================================="
+          echo "Neon Lens Backend Deployment"
+          echo "=============================================="
+          echo "Source commit : $IMAGE_TAG"
+          echo "ECR image     : $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+          echo "ECS cluster   : $ECS_CLUSTER"
+          echo "ECS service   : $ECS_SERVICE"
+          echo "=============================================="
+
+
+      # ============================================================
+      # CONFIGURE AWS CREDENTIALS
+      # ============================================================
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ env.AWS_REGION }}
+          role-to-assume: arn:aws:iam::666729139368:role/github
+          role-session-name: github-actions-ecs-deploy
+
+
+      # ============================================================
+      # VERIFY ECR IMAGE
+      # ============================================================
+
+      - name: Verify Docker image in ECR
+        run: |
+          echo "Checking ECR image..."
+
+          aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --region "$AWS_REGION"
+
+          echo ""
+          echo "ECR image verified successfully."
+
+
+      # ============================================================
+      # GET ECR IMAGE DIGEST
+      # ============================================================
+
+      - name: Get image digest
+        run: |
+          IMAGE_DIGEST=$(aws ecr describe-images \
+            --repository-name "$ECR_REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --query 'imageDetails[0].imageDigest' \
+            --output text \
+            --region "$AWS_REGION")
+
+          echo "IMAGE_DIGEST=$IMAGE_DIGEST" >> "$GITHUB_ENV"
+
+          echo ""
+          echo "=============================================="
+          echo "Image verified"
+          echo "=============================================="
+          echo "Tag:    $IMAGE_TAG"
+          echo "Digest: $IMAGE_DIGEST"
+          echo "=============================================="
+
+
+      # ============================================================
+      # DEPLOY TO ECS
+      # ============================================================
+
+      - name: Deploy to Amazon ECS
+        run: |
+          echo "Starting ECS deployment..."
+
+          aws ecs update-service \
+            --cluster "$ECS_CLUSTER" \
+            --service "$ECS_SERVICE" \
+            --force-new-deployment \
+            --region "$AWS_REGION"
+
+          echo ""
+          echo "ECS deployment triggered successfully."
+
+
+      # ============================================================
+      # WAIT FOR ECS SERVICE STABILITY
+      # ============================================================
+
+      - name: Wait for service stability
+        run: |
+          echo "Waiting for ECS service to become stable..."
+
+          aws ecs wait services-stable \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION"
+
+          echo ""
+          echo "ECS service is stable."
+
+
+      # ============================================================
+      # VERIFY ECS SERVICE
+      # ============================================================
+
+      - name: Verify ECS deployment
+        run: |
+          echo "Checking ECS deployment..."
+
+          aws ecs describe-services \
+            --cluster "$ECS_CLUSTER" \
+            --services "$ECS_SERVICE" \
+            --region "$AWS_REGION" \
+            --query 'services[0].{
+              Status:status,
+              Desired:desiredCount,
+              Running:runningCount,
+              Pending:pendingCount,
+              Deployments:deployments[*].{
+                Status:status,
+                Desired:desiredCount,
+                Running:runningCount,
+                Pending:pendingCount
+              }
+            }' \
+            --output table
+
+          echo ""
+          echo "=============================================="
+          echo "ECS deployment completed successfully"
+          echo "=============================================="
+          echo "Commit : $IMAGE_TAG"
+          echo "Digest : $IMAGE_DIGEST"
+          echo "=============================================="
+
+
+  # ============================================================
+  # SLACK SUCCESS NOTIFICATION
+  # ============================================================
+
+  slack-success:
+    name: Notify Slack - Success
+
+    needs:
+      - deploy
+
+    if: ${{ needs.deploy.result == 'success' }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_COLOR: good
+          SLACK_MESSAGE: "Neon Lens Backend ECS deployment completed successfully. Commit: ${{ github.event.workflow_run.head_sha }}"
+          SLACK_FOOTER: "Neon-Lens (Backend) - ECS Deployment"
+
+
+  # ============================================================
+  # SLACK FAILURE NOTIFICATION
+  # ============================================================
+
+  slack-failure:
+    name: Notify Slack - Failure
+
+    needs:
+      - deploy
+
+    if: ${{ needs.deploy.result == 'failure' }}
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Slack Notification
+        uses: rtCamp/action-slack-notify@v2
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_COLOR: danger
+          SLACK_MESSAGE: "Neon Lens Backend ECS deployment FAILED. Commit: ${{ github.event.workflow_run.head_sha }}"
+          SLACK_FOOTER: "Neon-Lens (Backend) - ECS Deployment"
+

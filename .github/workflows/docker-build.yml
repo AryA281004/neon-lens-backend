@@ -36,14 +36,6 @@ jobs:
 
 
       # ============================================================
-      # SETUP DOCKER BUILDX
-      # ============================================================
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-
-      # ============================================================
       # CONFIGURE AWS CREDENTIALS
       # ============================================================
 
@@ -52,7 +44,7 @@ jobs:
         with:
           aws-region: us-east-1
           role-to-assume: arn:aws:iam::666729139368:role/github
-          role-session-name: github-actions-ecr-push
+          role-session-name: github-actions-ecr-build
 
 
       # ============================================================
@@ -60,15 +52,14 @@ jobs:
       # ============================================================
 
       - name: Login to Amazon ECR
-        id: ecr-login
         uses: aws-actions/amazon-ecr-login@v2
 
 
       # ============================================================
-      # BUILD AND PUSH DOCKER IMAGE
+      # BUILD DOCKER IMAGE
       # ============================================================
 
-      - name: Build and Push Docker Image
+      - name: Build Docker Image
         env:
           ECR_REGISTRY: 666729139368.dkr.ecr.us-east-1.amazonaws.com
           ECR_REPOSITORY: neon-lens-backend
@@ -77,31 +68,59 @@ jobs:
         run: |
           IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY"
 
-          echo "Building Docker image:"
-          echo "$IMAGE_URI:$IMAGE_TAG"
+          echo "=============================================="
+          echo "Building Neon Lens Backend"
+          echo "=============================================="
+          echo "Commit: $IMAGE_TAG"
+          echo "Image:  $IMAGE_URI:$IMAGE_TAG"
+          echo ""
 
-          echo "Building and pushing image..."
-
-          docker buildx build \
+          docker build \
             --tag "$IMAGE_URI:$IMAGE_TAG" \
             --tag "$IMAGE_URI:latest" \
-            --cache-from "type=registry,ref=$IMAGE_URI:buildcache" \
-            --cache-to "type=registry,ref=$IMAGE_URI:buildcache,mode=max" \
-            --push \
             .
 
           echo ""
+          echo "Docker image built successfully."
+
+
+      # ============================================================
+      # PUSH DOCKER IMAGE
+      # ============================================================
+
+      - name: Push Docker Image
+        env:
+          ECR_REGISTRY: 666729139368.dkr.ecr.us-east-1.amazonaws.com
+          ECR_REPOSITORY: neon-lens-backend
+          IMAGE_TAG: ${{ github.sha }}
+
+        run: |
+          IMAGE_URI="$ECR_REGISTRY/$ECR_REPOSITORY"
+
           echo "=============================================="
-          echo "Docker image pushed successfully"
+          echo "Pushing Docker Images"
           echo "=============================================="
-          echo "SHA image:"
+
+          echo "Pushing immutable image:"
+          echo "$IMAGE_URI:$IMAGE_TAG"
+
+          docker push "$IMAGE_URI:$IMAGE_TAG"
+
+          echo ""
+          echo "Pushing latest image:"
+          echo "$IMAGE_URI:latest"
+
+          docker push "$IMAGE_URI:latest"
+
+          echo ""
+          echo "=============================================="
+          echo "Images pushed successfully"
+          echo "=============================================="
+          echo "SHA:"
           echo "$IMAGE_URI:$IMAGE_TAG"
           echo ""
-          echo "Latest image:"
+          echo "Latest:"
           echo "$IMAGE_URI:latest"
-          echo ""
-          echo "Build cache:"
-          echo "$IMAGE_URI:buildcache"
           echo "=============================================="
 
 
@@ -115,7 +134,7 @@ jobs:
     needs:
       - build
 
-    if: needs.build.result == 'success'
+    if: ${{ needs.build.result == 'success' }}
 
     runs-on: ubuntu-latest
 
@@ -126,5 +145,6 @@ jobs:
         env:
           SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
           SLACK_COLOR: good
-          SLACK_MESSAGE: "Docker image build and push completed successfully for commit ${{ github.sha }}."
-          SLACK_FOOTER: "NeonLens Backend"
+          SLACK_MESSAGE: "Neon Lens Backend Docker image built and pushed successfully. Commit: ${{ github.sha }}"
+          SLACK_FOOTER: "Neon-Lens (Backend) - Docker Build"
+
