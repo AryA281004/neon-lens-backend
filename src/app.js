@@ -47,7 +47,7 @@ app.use((req, res, next) => {
 
 // 🧪 Health check
 app.get("/", (req, res) => {
-  res.send("Neon Lens API running...");
+  res.send("Neon Lens API running....");
 });
 
 // 🔗 Routes
