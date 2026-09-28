@@ -29,7 +29,7 @@ app.use(express.json());
 app.use(cookieParser()); // 🔒 Parse cookies for httpOnly refresh token
 app.use(morgan("dev"));
 app.use(cors({
-  origin: "http://localhost:5173", // Adjust this to your frontend URL
+  origin: process.env.FRONTEND_URL, // Adjust this to your frontend URL
   credentials: true, // Allow cookies to be sent
 }));
 
