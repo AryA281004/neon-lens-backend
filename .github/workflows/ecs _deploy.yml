@@ -7,6 +7,9 @@ on:
     types:
       - completed
 
+env:
+  AWS_REGION: us-east-1
+
 jobs:
 
   # ============================================================
@@ -225,7 +228,7 @@ jobs:
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@v2
         env:
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_ECS }}
           SLACK_COLOR: danger
           SLACK_MESSAGE: "Neon Lens Backend ECS deployment FAILED. Commit: ${{ github.event.workflow_run.head_sha }}"
           SLACK_FOOTER: "Neon-Lens (Backend) - ECS Deployment"
