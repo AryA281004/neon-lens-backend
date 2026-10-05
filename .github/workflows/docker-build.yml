@@ -47,6 +47,47 @@ jobs:
           echo "Actor: $GITHUB_ACTOR"
           echo "SHA: $GITHUB_SHA"
 
+      - name: Debug OIDC Claims
+        shell: bash
+        run: |
+          TOKEN=$(curl -sSf \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com" \
+            | python -c "import sys,json; print(json.load(sys.stdin)['value'])")
+
+          PAYLOAD=$(echo "$TOKEN" | cut -d '.' -f2)
+
+          python - "$PAYLOAD" <<'PY'
+          import sys
+          import json
+          import base64
+
+          payload = sys.argv[1]
+          payload += "=" * (-len(payload) % 4)
+
+          claims = json.loads(
+              base64.urlsafe_b64decode(payload).decode()
+          )
+
+          print("OIDC issuer:")
+          print(claims.get("iss"))
+
+          print("OIDC audience:")
+          print(claims.get("aud"))
+
+          print("OIDC subject:")
+          print(claims.get("sub"))
+
+          print("OIDC repository:")
+          print(claims.get("repository"))
+
+          print("OIDC ref:")
+          print(claims.get("ref"))
+
+          print("OIDC environment:")
+          print(claims.get("environment"))
+          PY
+
 
       # ============================================================
       # CONFIGURE AWS CREDENTIALS
