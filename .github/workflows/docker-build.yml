@@ -42,7 +42,7 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          aws-region: us-east-1
+          
           role-to-assume: arn:aws:iam::666729139368:role/github
           role-session-name: github-actions-ecr-build
 
