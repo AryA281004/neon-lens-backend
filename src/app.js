@@ -68,7 +68,7 @@ app.use("/api/projects", projectRoutes);
 
 // ❌ Not found handler (optional but good)
 app.use((req, res) => {
-  res.status(404).json({ message: "Route not found" });
+  res.status(404).json({ message: "Route not found..." });
 });
 
 // ⚠️ Error handler (MUST BE LAST)

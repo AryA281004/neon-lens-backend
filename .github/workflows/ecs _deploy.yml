@@ -203,7 +203,7 @@ jobs:
       - name: Slack Notification
         uses: rtCamp/action-slack-notify@v2
         env:
-          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK }}
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_ECS }}
           SLACK_COLOR: good
           SLACK_MESSAGE: "Neon Lens Backend ECS deployment completed successfully. Commit: ${{ github.event.workflow_run.head_sha }}"
           SLACK_FOOTER: "Neon-Lens (Backend) - ECS Deployment"
