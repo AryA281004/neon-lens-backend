@@ -19,6 +19,8 @@ import contactRoutes from "./routes/contact.route.js";
 import activityRoutes from "./routes/activity.route.js";
 import notificationRoutes from "./routes/notification.route.js";
 import projectRoutes from "./routes/project.route.js";
+import { metricsMiddleware } from "./middleware/metrics.middleware.js";
+import { register } from "./config/metrics.js";
 
 
 const app = express();
@@ -45,9 +47,21 @@ app.use((req, res, next) => {
   next();
 });
 
+app.use(metricsMiddleware);
+
 // 🧪 Health check
 app.get("/", (req, res) => {
   res.send("Neon Lens API running....");
+});
+
+app.get("/metrics", async (req, res) => {
+  try {
+    res.set("Content-Type", register.contentType);
+    res.end(await register.metrics());
+  } catch (error) {
+    console.error("❌ Metrics collection failed:", error.message);
+    res.status(500).end();
+  }
 });
 
 // 🔗 Routes
@@ -66,6 +80,8 @@ app.use("/api/notifications", notificationRoutes);
 app.use("/api/projects", projectRoutes);
 
 
+
+
 // ❌ Not found handler (optional but good)
 app.use((req, res) => {
   res.status(404).json({ message: "Route not found..." });
@@ -75,8 +91,9 @@ app.use((req, res) => {
 app.use((err, req, res, next) => {
   console.error("❌ Error:", err.message);
   res.status(err.status || 500).json({
-    message: err.message || "Internal server error",
+    message: err.message || "Internal server error..",
   });
 });
+
 
 export default app;
