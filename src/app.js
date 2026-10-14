@@ -5,6 +5,9 @@ import morgan from "morgan";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 
+import mongoose from "mongoose";
+import redisClient from "./config/redis.js";
+
 //Routes Imports
 import authRoutes from "./routes/auth.route.js";
 import postRoutes from "./routes/post.route.js";
@@ -52,6 +55,79 @@ app.use(metricsMiddleware);
 // 🧪 Health check
 app.get("/", (req, res) => {
   res.send("Neon Lens API running....");
+});
+
+const HEALTH_CHECK_TIMEOUT_MS = 2000;
+
+const checkDependency = async (check) => {
+  const startTime = Date.now();
+  let timeout;
+
+  try {
+    await Promise.race([
+      check(),
+      new Promise((_, reject) => {
+        timeout = setTimeout(
+          () => reject(new Error("Health check timed out")),
+          HEALTH_CHECK_TIMEOUT_MS
+        );
+      }),
+    ]);
+
+    return {
+      status: "up",
+      latencyMs: Date.now() - startTime,
+    };
+  } catch {
+    return {
+      status: "down",
+      latencyMs: Date.now() - startTime,
+    };
+  } finally {
+    clearTimeout(timeout);
+  }
+};
+
+// Dependency-aware health check
+app.get("/health", async (req, res) => {
+  const [mongodb, redis] = await Promise.all([
+    checkDependency(async () => {
+      if (
+        mongoose.connection.readyState !== 1 ||
+        !mongoose.connection.db
+      ) {
+        throw new Error("MongoDB is not connected");
+      }
+
+      await mongoose.connection.db.admin().ping();
+    }),
+
+    checkDependency(async () => {
+      if (!redisClient.isReady) {
+        throw new Error("Redis is not ready");
+      }
+
+      const response = await redisClient.ping();
+
+      if (response !== "PONG") {
+        throw new Error("Redis ping failed");
+      }
+    }),
+  ]);
+
+  const healthy =
+    mongodb.status === "up" &&
+    redis.status === "up";
+
+  return res.status(healthy ? 200 : 503).json({
+    status: healthy ? "healthy" : "unhealthy",
+    timestamp: new Date().toISOString(),
+    uptimeSeconds: Math.floor(process.uptime()),
+    checks: {
+      mongodb,
+      redis,
+    },
+  });
 });
 
 app.get("/metrics", async (req, res) => {

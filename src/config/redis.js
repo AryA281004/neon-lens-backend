@@ -1,11 +1,14 @@
 import { createClient } from "redis";
+import dotenv from "dotenv";
+
+dotenv.config();
 
 const client = createClient({
   username: process.env.REDIS_USERNAME || "default",
   password: process.env.REDIS_PASSWORD,
   socket: {
-    host: process.env.REDIS_HOST || "127.0.0.1",
-    port: process.env.REDIS_PORT || 13464 ,
+    host: process.env.REDIS_HOST_LINK || "127.0.0.1",
+    port: process.env.REDIS_PORT || 17680 ,
     reconnectStrategy: (retries) => {
       if (retries > 5) {
         console.error("❌ Redis reconnect failed");
